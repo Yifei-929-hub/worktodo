@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { BackupInfo, BackupPreview } from '../shared/types'
+import type { AppState, BackupInfo, BackupPreview } from '../shared/types'
 import { dayKey } from '../shared/views'
 import { parseError } from './client'
 import { formatDay } from './format'
@@ -11,6 +11,8 @@ export function BackupView(props: {
   unsaved: 'todo' | null
   /** 有未保存修改的日志日期 */
   logDrafts: string[]
+  update: AppState['update']
+  onUpdateAuto: (auto: boolean) => void
   today: string
   onRestore: () => Promise<boolean>
 }) {
@@ -19,6 +21,8 @@ export function BackupView(props: {
   const [message, setMessage] = useState('')
   const [failed, setFailed] = useState('')
   const [busy, setBusy] = useState(false)
+  const [checkText, setCheckText] = useState('')
+  const [checking, setChecking] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
 
   const refresh = useCallback(async () => setList(await api.listBackups()), [])
@@ -112,6 +116,38 @@ export function BackupView(props: {
             </li>
           ))}
         </ul>
+      </section>
+      <section aria-label="软件更新">
+        <h2 className="group-title">软件更新</h2>
+        <p className="hint">当前版本 {props.update.current}。检查更新只会查询 GitHub 上的最新版本号，不发送您的任何内容。</p>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={props.update.auto}
+            onChange={(e) => props.onUpdateAuto(e.target.checked)}
+          />
+          自动检查更新
+        </label>
+        <button
+          className="plain"
+          disabled={checking}
+          onClick={() => {
+            setChecking(true)
+            setCheckText('')
+            void api
+              .checkUpdate()
+              .then((r) =>
+                setCheckText(
+                  r.result === 'new' ? `发现新版本 ${r.version}` : r.result === 'latest' ? '已是最新版本' : '检查失败，请稍后再试'
+                )
+              )
+              .catch(() => setCheckText('检查失败，请稍后再试'))
+              .finally(() => setChecking(false))
+          }}
+        >
+          {checking ? '正在检查…' : '立即检查'}
+        </button>
+        {checkText && <p role="status">{checkText}</p>}
       </section>
       <dialog ref={dialog} onClose={cancel} aria-label="确认恢复">
         {preview && (

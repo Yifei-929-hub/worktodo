@@ -34,6 +34,11 @@ const api: Api = {
   getLog: (date) => ipcRenderer.invoke('log:get', date),
   saveLog: (date, items) => ipcRenderer.invoke('log:save', date, items),
   copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+  openUpdate: () => ipcRenderer.invoke('update:open'),
+  ignoreUpdate: () => ipcRenderer.invoke('update:ignore'),
+  laterUpdate: () => ipcRenderer.invoke('update:later'),
+  setUpdateAuto: (auto) => ipcRenderer.invoke('update:auto', auto),
   onState: (listener) => {
     const handler = (_event: IpcRendererEvent, state: AppState): void => listener(state)
     ipcRenderer.on('state', handler)

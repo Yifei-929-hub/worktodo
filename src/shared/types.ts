@@ -45,7 +45,15 @@ export interface AppState extends TodoState {
   float: { open: boolean; pinned: boolean }
   /** 每次恢复备份加一；变化时界面丢弃未保存的修改 */
   epoch: number
+  update: {
+    current: string
+    /** 要提示的新版本；已忽略或本次稍后时为 null */
+    available: UpdateInfo | null
+    auto: boolean
+  }
 }
+
+export type UpdateCheckResult = { result: 'latest' } | { result: 'new'; version: string } | { result: 'failed' }
 
 /** 日志中的一条；todoId 为空表示临时补的 */
 export interface LogItem {
@@ -58,6 +66,17 @@ export interface SavedLog {
   date: string
   items: LogItem[]
   savedAt: number
+}
+
+/** 可更新到的新版本 */
+export interface UpdateInfo {
+  version: string
+  title: string
+  /** 更新说明，纯文本，最多 12 行 */
+  notes: string[]
+  /** 说明是否被截断 */
+  more: boolean
+  url: string
 }
 
 export interface BackupInfo {
@@ -102,5 +121,11 @@ export interface Api {
   getLog(date: string): Promise<SavedLog | null>
   saveLog(date: string, items: LogItem[]): Promise<SavedLog>
   copyText(text: string): Promise<void>
+  checkUpdate(): Promise<UpdateCheckResult>
+  /** 在浏览器中打开新版本的发布页 */
+  openUpdate(): Promise<void>
+  ignoreUpdate(): Promise<AppState>
+  laterUpdate(): Promise<AppState>
+  setUpdateAuto(auto: boolean): Promise<AppState>
   onState(listener: (state: AppState) => void): () => void
 }

@@ -169,6 +169,18 @@ export class Client {
     return this.run((s) => s, () => this.api.confirmRestore())
   }
 
+  ignoreUpdate(): Promise<boolean> {
+    return this.run((s) => ({ ...s, update: { ...s.update, available: null } }), () => this.api.ignoreUpdate())
+  }
+
+  laterUpdate(): Promise<boolean> {
+    return this.run((s) => ({ ...s, update: { ...s.update, available: null } }), () => this.api.laterUpdate())
+  }
+
+  setUpdateAuto(auto: boolean): Promise<boolean> {
+    return this.run((s) => ({ ...s, update: { ...s.update, auto } }), () => this.api.setUpdateAuto(auto))
+  }
+
   setFloatOpen(open: boolean): Promise<boolean> {
     return this.run((s) => ({ ...s, float: { ...s.float, open } }), () => this.api.setFloatOpen(open))
   }

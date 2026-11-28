@@ -193,6 +193,31 @@ export function App() {
           )}
         </header>
 
+        {state.update.available && (
+          <section className="update" aria-label="新版本">
+            <div>
+              <strong>WorkTodo {state.update.available.version} 已发布</strong>
+              {state.update.available.title !== `WorkTodo ${state.update.available.version}` && (
+                <span className="sub">{state.update.available.title}</span>
+              )}
+            </div>
+            {state.update.available.notes.length > 0 && (
+              <pre className="update-notes">{state.update.available.notes.join('\n')}</pre>
+            )}
+            {state.update.available.more && <p className="hint">更多内容见发布页。</p>}
+            <div className="update-actions">
+              <button className="primary" onClick={() => void window.worktodo.openUpdate()}>
+                下载
+              </button>
+              <button className="plain" onClick={() => void client.ignoreUpdate()}>
+                忽略这个版本
+              </button>
+              <button className="plain" onClick={() => void client.laterUpdate()}>
+                以后再说
+              </button>
+            </div>
+          </section>
+        )}
         {state.missed.length > 0 && (
           <section className="missed" aria-label="错过的提醒">
             <div>
@@ -279,6 +304,8 @@ export function App() {
             <BackupView
               unsaved={client.hasUnsaved() ? 'todo' : null}
               logDrafts={logDraftDates()}
+              update={state.update}
+              onUpdateAuto={(auto) => void client.setUpdateAuto(auto)}
               today={state.today}
               onRestore={() => client.restoreBackup()}
             />

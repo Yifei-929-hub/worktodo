@@ -1,14 +1,15 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, screen, session, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, screen, session, shell, Tray } from 'electron'
 import type { Rectangle } from 'electron'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import icon256 from '../../resources/icon-256.png?asset'
 import icon32 from '../../resources/icon-32.png?asset'
-import type { AppState, MissedReminder, TodoPatch } from '../shared/types'
+import type { AppState, MissedReminder, TodoPatch, UpdateCheckResult, UpdateInfo } from '../shared/types'
 import { dayKey } from '../shared/views'
 import { BACKUP_EXT, Backups, stamp } from './backup'
 import { notify } from './notify'
 import { TodoStore, type Clock } from './store'
+import { fetchLatest, UPDATE_URL } from './update'
 
 const APP_NAME = 'WorkTodo'
 const FLOAT_SIZE = { width: 300, height: 420 }
@@ -21,6 +22,10 @@ if (!app.isPackaged) {
 }
 const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
 const clockFile = app.isPackaged ? undefined : process.env.WORKTODO_TEST_CLOCK
+/** 测试时把版本查询指向本机的模拟服务；对安装后的程序无效 */
+const updateUrl = (!app.isPackaged && process.env.WORKTODO_TEST_UPDATE_URL) || UPDATE_URL
+const UPDATE_INTERVAL = 24 * 3600_000
+const UPDATE_DELAY = !app.isPackaged && process.env.WORKTODO_TEST_UPDATE_URL ? 500 : 10_000
 
 /** 测试时从文件读取相对真实时间的偏移毫秒数。 */
 const clock: Clock = () => {
@@ -45,13 +50,50 @@ let ticker: NodeJS.Timeout | undefined
 let quitting = false
 let missed: MissedReminder[] = []
 let pendingFocus: string | null = null
+/** 查到的新版本；本次运行中点了“以后再说”则不显示 */
+let latest: UpdateInfo | null = null
+let updateLater = false
+let checking: Promise<UpdateCheckResult> | null = null
+/** 启动时的检查完成前，不按“满一天”再查，避免重复 */
+let updateStarted = false
 
 const floatSettings = (): AppState['float'] => ({
   open: store.getSetting('floatOpen') === '1',
   pinned: store.getSetting('floatPinned') !== '0'
 })
 
-const state = (): AppState => ({ ...store.state(), missed, float: floatSettings(), epoch })
+const state = (): AppState => ({ ...store.state(), missed, float: floatSettings(), epoch, update: updateState() })
+
+function updateState(): AppState['update'] {
+  const ignored = store.getSetting('updateIgnored')
+  const show = latest !== null && !updateLater && latest.version !== ignored
+  return { current: app.getVersion(), available: show ? latest : null, auto: store.getSetting('updateAuto') !== '0' }
+}
+
+/** 查询最新版本；同一时间只查一次。失败时不重试，等下一次计划的检查。 */
+function checkUpdate(): Promise<UpdateCheckResult> {
+  checking ??= (async (): Promise<UpdateCheckResult> => {
+    warn('检查时间未能保存', () => store.setSetting('updateCheckedAt', String(clock())))
+    try {
+      latest = await fetchLatest((url, init) => net.fetch(url, init), updateUrl, app.getVersion())
+      return latest ? { result: 'new', version: latest.version } : { result: 'latest' }
+    } catch (e) {
+      console.warn('检查更新失败', e)
+      return { result: 'failed' }
+    } finally {
+      checking = null
+      warn('通知界面失败', () => broadcast())
+    }
+  })()
+  return checking
+}
+
+/** 自动检查已开启，且距上次检查满一天时检查。 */
+function checkUpdateIfDue(): void {
+  if (!updateStarted || store.getSetting('updateAuto') === '0' || checking) return
+  const last = Number(store.getSetting('updateCheckedAt') ?? 0)
+  if (clock() - last >= UPDATE_INTERVAL) void checkUpdate()
+}
 
 function broadcast(except?: Electron.WebContents): void {
   const s = state()
@@ -297,6 +339,7 @@ function startTicker(): void {
     warn('清理回收站失败，下一秒重试', () => {
       if (store.purgeExpired() > 0) changed = true
     })
+    warn('检查更新失败', () => checkUpdateIfDue())
     warn('检查提醒失败，下一秒重试', () => {
       if (checkReminders()) changed = true
     })
@@ -353,6 +396,24 @@ function registerIpc(): void {
     if (typeof text !== 'string') throw new Error('内容无效')
     clipboard.writeText(text.replace(/\r?\n/g, '\r\n'))
   })
+  raw('update:check', async () => {
+    const result = await checkUpdate()
+    // 主动检查时，之前忽略或稍后的也重新显示
+    if (result.result === 'new') {
+      updateLater = false
+      store.setSetting('updateIgnored', '')
+      broadcast()
+    }
+    return result
+  })
+  raw('update:open', async () => {
+    if (latest) await shell.openExternal(latest.url)
+  })
+  handle('update:ignore', () => {
+    if (latest) store.setSetting('updateIgnored', latest.version)
+  })
+  handle('update:later', () => void (updateLater = true))
+  handle('update:auto', (auto: boolean) => store.setSetting('updateAuto', auto === true ? '1' : '0'))
   raw('backup:list', () => backups.list())
   raw('backup:export', async () => {
     if (!win) return null
@@ -430,11 +491,12 @@ if (!app.requestSingleInstanceLock()) {
     }
     Menu.setApplicationMenu(null)
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
-    // 运行时不发起外部网络请求（开发服务器除外）
+    // 运行时不发起外部网络请求；例外：开发服务器，以及主进程查询最新版本
     session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
       const local = /^(file|devtools|data|blob):/.test(details.url)
       const dev = devUrl !== undefined && new URL(details.url).host === new URL(devUrl).host
-      callback({ cancel: !local && !dev })
+      const update = details.url === updateUrl && details.webContentsId === undefined
+      callback({ cancel: !local && !dev && !update })
     })
     warn('启动时清理回收站失败，稍后重试', () => void store.purgeExpired())
     warn('启动时检查提醒失败，稍后重试', () => void checkReminders())
@@ -444,5 +506,10 @@ if (!app.requestSingleInstanceLock()) {
     if (floatSettings().open) createFloat(false)
     refreshTray()
     startTicker()
+    // 启动后检查一次更新
+    setTimeout(() => {
+      updateStarted = true
+      if (store.getSetting('updateAuto') !== '0') void checkUpdate()
+    }, UPDATE_DELAY)
   })
 }

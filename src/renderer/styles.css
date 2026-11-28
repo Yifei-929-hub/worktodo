@@ -185,3 +185,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .log-preview { margin: 0 0 12px; }
 .log-preview pre { margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .log-buttons { display: flex; gap: 8px; }
+
+.update { margin-bottom: 14px; padding: 10px 14px; border: 1px solid var(--pine); border-radius: 8px; background: var(--card); }
+.update > div:first-child { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.update-notes { max-height: 160px; margin: 8px 0; overflow-y: auto; font: inherit; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
+.update-actions { display: flex; gap: 8px; margin-top: 6px; }
