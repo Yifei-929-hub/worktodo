@@ -4,9 +4,9 @@ Windows 上的工作待办软件：管理每天的待办、按时提醒，收工
 
 ## 下载
 
-**最新版本：[1.0.0](https://github.com/Yifei-929-hub/worktodo/releases/latest)**
+**最新版本：[1.1.0](https://github.com/Yifei-929-hub/worktodo/releases/latest)**
 
-打开上面的链接，在页面下方的 **Assets** 里下载 `WorkTodo-Setup-1.0.0.exe`。所有版本见 [Releases](https://github.com/Yifei-929-hub/worktodo/releases)。
+打开上面的链接，在页面下方的 **Assets** 里下载 `WorkTodo-Setup-1.1.0.exe`。所有版本见 [Releases](https://github.com/Yifei-929-hub/worktodo/releases)。
 
 支持 64 位 Windows 10 / 11，不需要安装其他运行环境。
 
@@ -28,6 +28,8 @@ Windows 上的工作待办软件：管理每天的待办、按时提醒，收工
 
 新版本第一次打开时会自动升级数据，升级后不能再用旧版本打开。
 
+从 1.1.0 起，有新版本时软件会在主窗口顶部提醒，点“下载”即可打开发布页。1.0.0 及更早的版本没有这个提醒，需要手动更新一次。
+
 ## 卸载
 
 在 Windows 的“设置 → 应用”里卸载 WorkTodo。卸载时可选择是否保留数据，默认保留，以后重新安装仍可使用。您自己导出的备份文件不受影响。
@@ -47,8 +49,15 @@ Windows 上的工作待办软件：管理每天的待办、按时提醒，收工
   ```
 
 - **备份**：每天自动备份一份，保留最近 7 份；可导出备份文件，换电脑或重装后用它恢复。
+- **更新提醒**：每天最多自动查询一次 GitHub 上的最新版本，有新版本时提醒，可忽略或稍后再说；也可在“备份与恢复”页关闭自动检查或立即检查。查询只发送软件名和版本号，不发送任何待办、日志内容；这是软件唯一的对外连接。
 
 ## 更新记录
+
+### [1.1.0](https://github.com/Yifei-929-hub/worktodo/releases/tag/v1.1.0)（2026-11-29）
+
+- 新增更新提醒：有新版本时在主窗口顶部提示，显示更新说明，可下载、忽略这个版本或以后再说。
+- “备份与恢复”页新增“软件更新”：显示当前版本，可关闭自动检查或立即检查。
+- 从 1.0.0 覆盖安装即可升级，数据保留。
 
 ### [1.0.0](https://github.com/Yifei-929-hub/worktodo/releases/tag/v1.0.0)（2026-11-26）
 
