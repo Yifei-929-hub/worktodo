@@ -72,6 +72,9 @@ describe('U3 U5 请求', () => {
   it('出错、不是 JSON、过大时抛出', async () => {
     await expect(fetchLatest(async () => respond('x', 500), UPDATE_URL, '1.1.0')).rejects.toThrow('HTTP 500')
     await expect(fetchLatest(async () => respond('<html>'), UPDATE_URL, '1.1.0')).rejects.toThrow()
+    for (const body of ['null', '[]', '3', '"x"']) {
+      await expect(fetchLatest(async () => respond(body), UPDATE_URL, '1.1.0'), body).rejects.toThrow('无效')
+    }
     const big = '"' + 'x'.repeat(600 * 1024) + '"'
     await expect(fetchLatest(async () => respond(big), UPDATE_URL, '1.1.0')).rejects.toThrow('过大')
   })

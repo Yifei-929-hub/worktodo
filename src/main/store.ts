@@ -107,8 +107,9 @@ export class TodoStore {
     }
   }
 
+  /** 可重复调用 */
   close(): void {
-    this.db.close()
+    if (this.db.isOpen) this.db.close()
   }
 
   state(): TodoState {

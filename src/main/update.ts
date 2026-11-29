@@ -79,5 +79,8 @@ export async function fetchLatest(fetcher: Fetcher, url: string, currentVersion:
     chunks.push(value)
   }
   const text = new TextDecoder().decode(Buffer.concat(chunks))
-  return toUpdate(JSON.parse(text), currentVersion)
+  const data: unknown = JSON.parse(text)
+  // 不是发布信息（如数组、null）时算检查失败，而不是“已是最新”
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('返回内容无效')
+  return toUpdate(data, currentVersion)
 }

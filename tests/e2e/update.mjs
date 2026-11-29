@@ -111,6 +111,16 @@ const steps = {
     assert.equal(h.cookie, undefined)
     assert.equal(requests[0].method, 'GET')
   },
+  'P35 一天之内重启不再自动检查，满一天后启动时检查': async () => {
+    const n = requests.length
+    await restart()
+    await settle()
+    assert.equal(requests.length, n)
+    advance(24 * 3600_000)
+    await restart()
+    await eventually(() => assert.equal(requests.length, n + 1), '满一天后启动未检查')
+    await banner().waitFor()
+  },
   'U2 下载只打开发布页；以后再说本次隐藏，重启后再提示': async () => {
     await banner().getByRole('button', { name: '下载' }).click()
     await eventually(async () => {
@@ -118,16 +128,19 @@ const steps = {
     }, '未打开发布页')
     await banner().getByRole('button', { name: '以后再说' }).click()
     await banner().waitFor({ state: 'detached' })
+    advance(24 * 3600_000)
     await restart()
     await banner().waitFor()
   },
   'U2 忽略这个版本后不再提示，更新的版本发布时再提示': async () => {
     await banner().getByRole('button', { name: '忽略这个版本' }).click()
     await banner().waitFor({ state: 'detached' })
+    advance(24 * 3600_000)
     await restart()
     await settle()
     assert.equal(await banner().count(), 0)
     release = makeRelease('v1.3.0')
+    advance(24 * 3600_000)
     await restart()
     await banner().getByText('WorkTodo 1.3.0 已发布').waitFor()
     await banner().getByRole('button', { name: '忽略这个版本' }).click()
@@ -152,6 +165,7 @@ const steps = {
       makeRelease('v9.0.0', { html_url: 'https://evil.example/releases/v9' })
     ]) {
       release = r
+      advance(24 * 3600_000)
       await restart()
       await settle()
       assert.equal(await banner().count(), 0, r.tag_name)
@@ -161,6 +175,7 @@ const steps = {
     release = makeRelease('v1.2.0')
     for (const m of ['error', 'html', 'big', 'redirect']) {
       mode = m
+      advance(24 * 3600_000)
       await restart()
       await settle()
       assert.equal(await banner().count(), 0, m)
@@ -170,6 +185,7 @@ const steps = {
   },
   'U4 每天最多自动检查一次；关闭后不再自动联网，立即检查仍可用': async () => {
     release = makeRelease('v1.1.0')
+    advance(24 * 3600_000)
     await restart()
     await settle()
     const n = requests.length
@@ -200,6 +216,27 @@ const steps = {
     const pageResult = await page.evaluate((u) => fetch(u).then(() => 'ok', () => 'blocked'), updateUrl)
     assert.equal(pageResult, 'blocked')
     assert.equal(requests.length, n)
+  },
+  'P34 返回不是发布信息时，立即检查显示失败': async () => {
+    mode = 'release'
+    for (const body of [null, []]) {
+      release = body
+      await check('检查失败，请稍后再试')
+    }
+    release = makeRelease('v1.1.0')
+  },
+  'P33 启动后很快退出、进程拖到检查时间之后，不报错': async () => {
+    await app.close()
+    app = await _electron.launch({ args: [root], env: { ...env, WORKTODO_TEST_UPDATE_DELAY: '3000' } })
+    await app.evaluate((_e, file) => {
+      process.on('uncaughtException', (e) => process.getBuiltinModule('node:fs').appendFileSync(file, e.stack + '\n'))
+    }, crashFile)
+    // 执行退出处理，但让进程继续存在超过检查时间
+    await app.evaluate(({ app }) => void app.emit('will-quit', { preventDefault() {} }))
+    await new Promise((r) => setTimeout(r, 4500))
+    assert.equal(existsSync(crashFile) ? readFileSync(crashFile, 'utf8') : '', '')
+    await app.close().catch(() => {})
+    await launch()
   },
   'U3 超时时不提示': async () => {
     mode = 'hang'

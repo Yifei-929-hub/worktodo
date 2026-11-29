@@ -25,7 +25,9 @@ const clockFile = app.isPackaged ? undefined : process.env.WORKTODO_TEST_CLOCK
 /** 测试时把版本查询指向本机的模拟服务；对安装后的程序无效 */
 const updateUrl = (!app.isPackaged && process.env.WORKTODO_TEST_UPDATE_URL) || UPDATE_URL
 const UPDATE_INTERVAL = 24 * 3600_000
-const UPDATE_DELAY = !app.isPackaged && process.env.WORKTODO_TEST_UPDATE_URL ? 500 : 10_000
+const UPDATE_DELAY = app.isPackaged
+  ? 10_000
+  : Number(process.env.WORKTODO_TEST_UPDATE_DELAY) || (process.env.WORKTODO_TEST_UPDATE_URL ? 500 : 10_000)
 
 /** 测试时从文件读取相对真实时间的偏移毫秒数。 */
 const clock: Clock = () => {
@@ -56,6 +58,7 @@ let updateLater = false
 let checking: Promise<UpdateCheckResult> | null = null
 /** 启动时的检查完成前，不按“满一天”再查，避免重复 */
 let updateStarted = false
+let updateTimer: NodeJS.Timeout | undefined
 
 const floatSettings = (): AppState['float'] => ({
   open: store.getSetting('floatOpen') === '1',
@@ -71,9 +74,10 @@ function updateState(): AppState['update'] {
 }
 
 /** 查询最新版本；同一时间只查一次。失败时不重试，等下一次计划的检查。 */
-function checkUpdate(): Promise<UpdateCheckResult> {
+function checkUpdate(auto: boolean): Promise<UpdateCheckResult> {
   checking ??= (async (): Promise<UpdateCheckResult> => {
-    warn('检查时间未能保存', () => store.setSetting('updateCheckedAt', String(clock())))
+    // 只记录自动检查的时间，“立即检查”不影响每天一次的安排
+    if (auto) warn('检查时间未能保存', () => store.setSetting('updateCheckedAt', String(clock())))
     try {
       latest = await fetchLatest((url, init) => net.fetch(url, init), updateUrl, app.getVersion())
       return latest ? { result: 'new', version: latest.version } : { result: 'latest' }
@@ -88,11 +92,12 @@ function checkUpdate(): Promise<UpdateCheckResult> {
   return checking
 }
 
-/** 自动检查已开启，且距上次检查满一天时检查。 */
+/** 自动检查已开启，且距上次自动检查满一天（或系统时间被调早）时检查；一天最多一次。 */
 function checkUpdateIfDue(): void {
-  if (!updateStarted || store.getSetting('updateAuto') === '0' || checking) return
+  if (!updateStarted || quitting || store.getSetting('updateAuto') === '0' || checking) return
   const last = Number(store.getSetting('updateCheckedAt') ?? 0)
-  if (clock() - last >= UPDATE_INTERVAL) void checkUpdate()
+  const now = clock()
+  if (now - last >= UPDATE_INTERVAL || now < last) void checkUpdate(true)
 }
 
 function broadcast(except?: Electron.WebContents): void {
@@ -397,7 +402,7 @@ function registerIpc(): void {
     clipboard.writeText(text.replace(/\r?\n/g, '\r\n'))
   })
   raw('update:check', async () => {
-    const result = await checkUpdate()
+    const result = await checkUpdate(false)
     // 主动检查时，之前忽略或稍后的也重新显示
     if (result.result === 'new') {
       updateLater = false
@@ -471,6 +476,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('will-quit', () => {
     // 先停定时器，否则退出过程中会访问已关闭的数据库
     clearInterval(ticker)
+    clearTimeout(updateTimer)
     tray?.destroy()
     store?.close()
   })
@@ -507,9 +513,10 @@ if (!app.requestSingleInstanceLock()) {
     refreshTray()
     startTicker()
     // 启动后检查一次更新
-    setTimeout(() => {
+    // 启动稍后再按“每天一次”检查；退出时取消
+    updateTimer = setTimeout(() => {
       updateStarted = true
-      if (store.getSetting('updateAuto') !== '0') void checkUpdate()
+      warn('检查更新失败', () => checkUpdateIfDue())
     }, UPDATE_DELAY)
   })
 }
